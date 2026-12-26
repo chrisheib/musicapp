@@ -86,7 +86,7 @@ Future<double?> getConfigDouble(String key) async {
   return double.tryParse(res[0]["value_num"].toString());
 }
 
-void setConfigDouble(String key, double value) async {
+Future<void> setConfigDouble(String key, double value) async {
   var db = await getDbConnection();
   await db.execute(
       """INSERT OR REPLACE INTO config (ckey, value_num) values (?, ?)""",

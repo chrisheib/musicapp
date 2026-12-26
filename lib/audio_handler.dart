@@ -1,6 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:get_it/get_it.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:musicapp/audio_dynamics.dart';
 import 'package:musicapp/main.dart';
 
 Future<AudioHandler> initAudioService() async {
@@ -68,6 +69,7 @@ Future<void> mySetRating(int rating) async {
 AudioPlayer initAudioPlayer() {
   var player = AudioPlayer();
   GetIt.I.registerSingleton(player);
+  GetIt.I.registerSingleton(AudioDynamicsController(player));
   return player;
 }
 
@@ -104,6 +106,7 @@ class MyAudioHandler extends BaseAudioHandler {
     );
     playbackState.add(pb);
   }
+
 
   void _notifyAudioHandlerAboutPlaybackEvents() {
     _player.processingStateStream.listen((processingState) {
@@ -148,7 +151,6 @@ class MyAudioHandler extends BaseAudioHandler {
     });
   }
 
-
   @override
   Future<void> play() => setPlay();
 
@@ -181,6 +183,7 @@ class MyAudioHandler extends BaseAudioHandler {
   @override
   Future customAction(String name, [Map<String, dynamic>? extras]) async {
     if (name == 'dispose') {
+      await GetIt.I<AudioDynamicsController>().dispose();
       await _player.dispose();
       super.stop();
     } 

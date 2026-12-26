@@ -3,7 +3,9 @@ import 'package:audio_session/audio_session.dart';
 import 'package:audio_video_progress_bar/audio_video_progress_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:get_it/get_it.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:musicapp/audio_dynamics.dart';
 import 'package:musicapp/audio_handler.dart';
 import 'package:musicapp/database.dart';
 import 'package:musicapp/main.dart';
@@ -41,6 +43,7 @@ class _SongDataFrameState extends State<SongDataFrame> {
   bool pausedByInterruption = false;
   double? ratingScale;
   double volume = .85;
+  final AudioDynamicsController dynamics = GetIt.I<AudioDynamicsController>();
   DateTime lastSongChange = DateTime.now();
   final m = Mutex();
   late final Timer periodicUpdateTimer;
@@ -56,7 +59,7 @@ class _SongDataFrameState extends State<SongDataFrame> {
         filename: "",
         rating: 0,
         downloaded: 0);
-      periodicUpdateTimer =
+    periodicUpdateTimer =
         Timer.periodic(const Duration(milliseconds: 150), (Timer t) async {
       // logger.info(
       // "playing: ${playing}, pos: ${widget.player.position}, dur: ${widget.player.duration}");
@@ -415,7 +418,7 @@ class _SongDataFrameState extends State<SongDataFrame> {
                 Container(
                     margin: const EdgeInsets.all(5.0),
                     child: MaterialButton(
-                      height: 175,
+                      height: 80,
                       minWidth: 150,
                       onPressed: pauseUnpause,
                       color: Colors.blueAccent.shade100,
@@ -425,7 +428,7 @@ class _SongDataFrameState extends State<SongDataFrame> {
                 Container(
                     margin: const EdgeInsets.all(5.0),
                     child: MaterialButton(
-                      height: 175,
+                      height: 80,
                       minWidth: 150,
                       onPressed: play,
                       color: Colors.blueAccent.shade100,
@@ -440,7 +443,7 @@ class _SongDataFrameState extends State<SongDataFrame> {
                 Container(
                     margin: const EdgeInsets.all(5.0),
                     child: MaterialButton(
-                      height: 175,
+                      height: 80,
                       minWidth: 150,
                       onPressed: upvote,
                       color: song.upvoted
@@ -451,7 +454,7 @@ class _SongDataFrameState extends State<SongDataFrame> {
                 Container(
                     margin: const EdgeInsets.all(5.0),
                     child: MaterialButton(
-                      height: 175,
+                      height: 80,
                       minWidth: 150,
                       onPressed: downvoteskip,
                       color: Colors.blueAccent.shade100,
@@ -479,6 +482,90 @@ class _SongDataFrameState extends State<SongDataFrame> {
                 ),
               ],
             ),
+            if (dynamics.initialized && dynamics.supported) ...[
+              SwitchListTile(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 40, vertical: 0),
+                title: const Text("Dynamikkompressor",
+                    style: TextStyle(fontSize: 25)),
+                subtitle: const Text(
+                    "Native Verarbeitung. \"Aus\" schaltet den Effekt vollständig ab."),
+                value: dynamics.settings.enabled,
+                onChanged: (enabled) async {
+                  await dynamics
+                      .update(dynamics.settings.copyWith(enabled: enabled));
+                  if (mounted) setState(() {});
+                },
+              ),
+              _dynamicsSlider(
+                label:
+                    "Schwellwert: ${dynamics.settings.thresholdDb.toStringAsFixed(0)} dB",
+                value: dynamics.settings.thresholdDb,
+                min: -40,
+                max: -10,
+                divisions: 30,
+                onChanged: (value) {
+                  setState(() {
+                    dynamics.settings =
+                        dynamics.settings.copyWith(thresholdDb: value);
+                  });
+                },
+                onChangeEnd: (value) {
+                  dynamics
+                      .update(dynamics.settings.copyWith(thresholdDb: value));
+                },
+              ),
+              _dynamicsSlider(
+                label:
+                    "Kompression: 1:${dynamics.settings.ratio.toStringAsFixed(1)}",
+                value: dynamics.settings.ratio,
+                min: 1.5,
+                max: 8,
+                divisions: 13,
+                onChanged: (value) {
+                  setState(() {
+                    dynamics.settings =
+                        dynamics.settings.copyWith(ratio: value);
+                  });
+                },
+                onChangeEnd: (value) {
+                  dynamics.update(dynamics.settings.copyWith(ratio: value));
+                },
+              ),
+              _dynamicsSlider(
+                label:
+                    "Ausgangspegel: +${dynamics.settings.makeupGainDb.toStringAsFixed(1)} dB",
+                value: dynamics.settings.makeupGainDb,
+                min: 0,
+                max: 18,
+                divisions: 36,
+                onChanged: (value) {
+                  setState(() {
+                    dynamics.settings =
+                        dynamics.settings.copyWith(makeupGainDb: value);
+                  });
+                },
+                onChangeEnd: (value) {
+                  dynamics
+                      .update(dynamics.settings.copyWith(makeupGainDb: value));
+                },
+              ),
+              if (dynamics.error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 40),
+                  child: Text(
+                    "Kompressor nicht verfügbar: ${dynamics.error}",
+                    style: const TextStyle(color: Colors.redAccent),
+                  ),
+                ),
+            ],
+            if (dynamics.initialized && !dynamics.supported)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 40, vertical: 8),
+                child: Text(
+                  "Dynamikkompressor benötigt Android 9 oder neuer.",
+                ),
+              ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -508,6 +595,34 @@ class _SongDataFrameState extends State<SongDataFrame> {
         ),
       );
     }
+  }
+
+  Widget _dynamicsSlider({
+    required String label,
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required ValueChanged<double> onChanged,
+    required ValueChanged<double> onChangeEnd,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 40),
+      child: Column(
+        children: [
+          Text(label, style: const TextStyle(fontSize: 20)),
+          Slider(
+            value: value,
+            min: min,
+            max: max,
+            divisions: divisions,
+            label: label,
+            onChanged: onChanged,
+            onChangeEnd: onChangeEnd,
+          ),
+        ],
+      ),
+    );
   }
 
   void downloadNSongs() async {
